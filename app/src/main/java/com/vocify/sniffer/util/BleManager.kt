@@ -295,10 +295,13 @@ object BleManager {
      */
     @SuppressLint("MissingPermission")
     private fun setupDevice(context: Context, gatt: BluetoothGatt) {
-        // Microchip UART BLE Service and Characteristics
+        // Microchip Transparent UART BLE Service
         val targetServiceUuid = UUID.fromString("49535343-fe7d-4ae5-8fa9-9fafd205e455")
-        val rxCharUuid = UUID.fromString("49535343-8841-43f4-a8d4-ecbe34729bb3") // RX (Notify)
-        val txCharUuid = UUID.fromString("49535343-1e4d-4bd9-ba61-23c647249616") // TX (Write)
+
+        // Specific characteristic UUIDs per Microchip documentation
+        val txDataCharUuid = UUID.fromString("49535343-1e4d-4bd9-ba61-23c647249616") // TX Data (device->app, NOTIFY) - SENSOR DATA STREAM
+        val rxDataCharUuid = UUID.fromString("49535343-8841-43f4-a8d4-ecbe34729bb3") // RX Data (app->device, WRITE) - COMMANDS
+        val controlPointUuid = UUID.fromString("49535343-4c8a-39b3-2f49-511cff073b7e") // Transparent Control Point
 
         fun propsToStr(p: Int) = propertiesToString(p)
 
@@ -309,45 +312,30 @@ object BleManager {
         // Prefer the custom service if present, else scan all services
         val targetService = gatt.services.firstOrNull { it.uuid == targetServiceUuid }
         if (targetService != null) {
-            FileUtils.appendToLogFile(context, "🎯 Using Microchip UART service: ${targetService.uuid}")
+            FileUtils.appendToLogFile(context, "🎯 Using Microchip Transparent UART service: ${targetService.uuid}")
 
-            // Target specific characteristic UUIDs
-            rxChar = targetService.getCharacteristic(rxCharUuid)
-            txChar = targetService.getCharacteristic(txCharUuid)
-
-            // Log all characteristics for debugging
+            // Log all characteristics
             targetService.characteristics.forEach { c ->
                 FileUtils.appendToLogFile(context, "   ➡ ${c.uuid} | ${propsToStr(c.properties)}")
             }
 
+            // TARGET SPECIFIC CHARACTERISTICS - This is critical for matching BLE Terminal
+            rxChar = targetService.getCharacteristic(txDataCharUuid) // TX Data for receiving sensor stream
+            txChar = targetService.getCharacteristic(rxDataCharUuid) // RX Data for sending commands
+
             if (rxChar != null) {
-                FileUtils.appendToLogFile(context, "✅ Found RX characteristic: ${rxChar.uuid}")
+                FileUtils.appendToLogFile(context, "✅ Found TX Data characteristic (sensor stream): ${rxChar.uuid}")
             } else {
-                FileUtils.appendToLogFile(context, "⚠️ RX characteristic not found, using fallback")
+                FileUtils.appendToLogFile(context, "⚠️ TX Data characteristic not found!")
             }
 
             if (txChar != null) {
-                FileUtils.appendToLogFile(context, "✅ Found TX characteristic: ${txChar.uuid}")
+                FileUtils.appendToLogFile(context, "✅ Found RX Data characteristic (commands): ${txChar.uuid}")
             } else {
-                FileUtils.appendToLogFile(context, "⚠️ TX characteristic not found, using fallback")
-            }
-
-            // Fallback to generic detection if specific UUIDs not found
-            if (rxChar == null || txChar == null) {
-                targetService.characteristics.forEach { c ->
-                    val p = c.properties
-                    if (txChar == null && ((p and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
-                                (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0)) {
-                        txChar = c
-                    }
-                    if (rxChar == null && ((p and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
-                                (p and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0)) {
-                        rxChar = c
-                    }
-                }
+                FileUtils.appendToLogFile(context, "⚠️ RX Data characteristic not found!")
             }
         } else {
-            FileUtils.appendToLogFile(context, "⚠️ Microchip service not found, scanning all services")
+            FileUtils.appendToLogFile(context, "⚠️ Microchip Transparent UART service not found, scanning all services")
             gatt.services.forEach { s ->
                 FileUtils.appendToLogFile(context, "🔍 Service: ${s.uuid}")
                 s.characteristics.forEach { c ->

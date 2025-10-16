@@ -354,8 +354,8 @@ class TerminalActivity : ComponentActivity() {
             // Case 2: comma-separated numbers
             commaSeparatedPattern.matches(trimmed) && trimmed.contains(",") -> {
                 FileUtils.appendToLogFile(this, "📥 Inside parseIncomingLine with comma separated values ")
-                // Preserve exact formatting from BLE device - DO NOT remove spaces
-                handleCommaSeparatedData(trimmed)
+                val cleaned = trimmed.replace(" ", "") // remove any accidental spaces
+                handleCommaSeparatedData(cleaned) // your special action
             }
 
             trimmed == "OK" || trimmed == "WRONG COMMAND" -> {
